@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "Akıllı Mutfak",
+    "slug": "akilli-mutfak",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "akillimutfak",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Sesli ürün eklemek için mikrofona ihtiyaç var.",
+        "NSCameraUsageDescription": "Fiş fotoğrafı çekmek için kameraya ihtiyaç var.",
+        "NSPhotoLibraryUsageDescription": "Fiş fotoğrafı seçmek için galeriye ihtiyaç var."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#09090b",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "permissions": ["RECORD_AUDIO", "CAMERA", "READ_MEDIA_IMAGES"],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "server",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#09090b"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Fiş fotoğrafı çekmek için kameraya ihtiyaç var.",
+          "photosPermission": "Fiş fotoğrafı seçmek için galeriye ihtiyaç var."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Sesli ürün eklemek için mikrofona ihtiyaç var."
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
