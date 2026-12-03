@@ -1,24 +1,66 @@
-"""OpenAI uyumlu sohbet, Whisper ve görüntüden metin. Anahtar yoksa None döner."""
+"""Gemini ve OpenAI uyumlu JSON/görüntü/ses istemcisi. Anahtar yoksa None döner."""
 
 import base64
 import json
 import logging
+import os
+from pathlib import Path
 
 import httpx
+from dotenv import load_dotenv
+
+try:
+    from google import genai
+    from google.genai import types as genai_types
+except ImportError:  # pragma: no cover
+    genai = None
+    genai_types = None
 
 from settings import OPENAI_API_KEY, OPENAI_BASE_URL, OPENAI_MODEL, WHISPER_MODEL
 
 logger = logging.getLogger(__name__)
 _TIMEOUT = httpx.Timeout(40.0, connect=5.0)
 
+_AI_ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(_AI_ROOT.parent / ".env")
+load_dotenv(_AI_ROOT / ".env", override=True)
 
-def _headers() -> dict[str, str]:
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+
+
+def _openai_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {OPENAI_API_KEY}"}
 
 
+def _gemini_client():
+    if not GEMINI_API_KEY or genai is None:
+        return None
+    return genai.Client(api_key=GEMINI_API_KEY)
+
+
 def complete_json(system: str, user: str) -> dict | None:
+    client = _gemini_client()
+    if client is not None and genai_types is not None:
+        try:
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=user,
+                config=genai_types.GenerateContentConfig(
+                    system_instruction=system,
+                    temperature=0.3,
+                    response_mime_type="application/json",
+                ),
+            )
+            raw_text = (response.text or "").strip()
+            if raw_text:
+                return json.loads(raw_text)
+        except Exception as exc:  # pragma: no cover
+            logger.warning("Gemini JSON çağrısı başarısız: %s", exc)
+
     if not OPENAI_API_KEY:
         return None
+
     payload = {
         "model": OPENAI_MODEL,
         "temperature": 0.2,
@@ -29,17 +71,17 @@ def complete_json(system: str, user: str) -> dict | None:
         ],
     }
     try:
-        with httpx.Client(timeout=_TIMEOUT) as client:
-            response = client.post(
+        with httpx.Client(timeout=_TIMEOUT) as client_http:
+            response = client_http.post(
                 f"{OPENAI_BASE_URL}/chat/completions",
-                headers=_headers(),
+                headers=_openai_headers(),
                 json=payload,
             )
             response.raise_for_status()
             content = response.json()["choices"][0]["message"]["content"]
             return json.loads(content)
     except (httpx.HTTPError, KeyError, json.JSONDecodeError, IndexError) as exc:
-        logger.warning("LLM JSON çağrısı başarısız: %s", exc)
+        logger.warning("OpenAI JSON çağrısı başarısız: %s", exc)
         return None
 
 
@@ -47,10 +89,10 @@ def transcribe_audio(filename: str, content: bytes, content_type: str) -> str | 
     if not OPENAI_API_KEY:
         return None
     try:
-        with httpx.Client(timeout=_TIMEOUT) as client:
-            response = client.post(
+        with httpx.Client(timeout=_TIMEOUT) as client_http:
+            response = client_http.post(
                 f"{OPENAI_BASE_URL}/audio/transcriptions",
-                headers=_headers(),
+                headers=_openai_headers(),
                 data={"model": WHISPER_MODEL, "language": "tr"},
                 files={"file": (filename or "voice.m4a", content, content_type or "audio/m4a")},
             )
@@ -62,11 +104,34 @@ def transcribe_audio(filename: str, content: bytes, content_type: str) -> str | 
 
 
 def ocr_image(content: bytes, content_type: str) -> str | None:
-    """Fiş fotoğrafındaki ham satırları ister. Kısaltma temizliği bir sonraki adımda yapılır."""
+    """Fiş veya mutfak görselindeki ham satırları/yiyecekleri metin olarak çıkarır."""
+    mime = content_type if content_type.startswith("image/") else "image/jpeg"
+    prompt_text = (
+        "Bu görseldeki ürün satırlarını veya görünen yiyecekleri sade metin olarak listele. "
+        "Yorum ekleme, madde işareti kullanma."
+    )
+
+    client = _gemini_client()
+    if client is not None and genai_types is not None:
+        try:
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=[
+                    genai_types.Part.from_bytes(data=content, mime_type=mime),
+                    prompt_text,
+                ],
+                config=genai_types.GenerateContentConfig(temperature=0.0),
+            )
+            text = (response.text or "").strip()
+            if text:
+                return text
+        except Exception as exc:  # pragma: no cover
+            logger.warning("Gemini görüntü çağrısı başarısız: %s", exc)
+
     if not OPENAI_API_KEY:
         return None
+
     encoded = base64.b64encode(content).decode("ascii")
-    mime = content_type if content_type.startswith("image/") else "image/jpeg"
     payload = {
         "model": OPENAI_MODEL,
         "temperature": 0,
@@ -78,17 +143,17 @@ def ocr_image(content: bytes, content_type: str) -> str | None:
             {
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": "Bu market fişinin ham metnini satır satır yaz."},
+                    {"type": "text", "text": prompt_text},
                     {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}},
                 ],
             },
         ],
     }
     try:
-        with httpx.Client(timeout=_TIMEOUT) as client:
-            response = client.post(
+        with httpx.Client(timeout=_TIMEOUT) as client_http:
+            response = client_http.post(
                 f"{OPENAI_BASE_URL}/chat/completions",
-                headers=_headers(),
+                headers=_openai_headers(),
                 json=payload,
             )
             response.raise_for_status()

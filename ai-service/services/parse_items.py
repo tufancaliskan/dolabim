@@ -1,10 +1,11 @@
-"""Ham fiş veya ses metnini gıda JSON'una çevirir. Anahtar yoksa kural tabanlı mock."""
+"""Ham fiş, dolap fotoğrafı veya ses metnini gıda JSON'una çevirir."""
 
 import re
 
 from prompts import PARSE_SYSTEM_PROMPT
 from schemas import FoodForm, ParseOut, ParseSource, ParsedFoodItem, RejectedItem, StorageType, Unit
 from services.llm import complete_json
+from services.shelf_life_rules import get_shelf_life_color
 
 _TR = str.maketrans("ışğüöç", "isguoc")
 
@@ -22,26 +23,26 @@ _NON_FOOD = (
     "sakiz",
 )
 
-# Uzun adlar kısa adlardan önce denenir.
-_FOODS: list[tuple[tuple[str, ...], str, Unit, StorageType, FoodForm, int, float]] = [
-    (("kirmizi mercimek",), "Kırmızı mercimek", Unit.g, StorageType.pantry, FoodForm.shelf_stable, 365, 200),
-    (("tavuk gogsu", "tavuk"), "Tavuk göğsü", Unit.g, StorageType.fridge, FoodForm.fresh, 3, 500),
-    (("pul biber",), "Pul biber", Unit.g, StorageType.pantry, FoodForm.shelf_stable, 365, 50),
-    (("karabiber",), "Karabiber", Unit.g, StorageType.pantry, FoodForm.shelf_stable, 730, 20),
-    (("domates",), "Domates", Unit.kg, StorageType.fridge, FoodForm.fresh, 7, 1),
-    (("yumurta",), "Yumurta", Unit.adet, StorageType.fridge, FoodForm.fresh, 21, 10),
-    (("sut",), "Süt", Unit.L, StorageType.fridge, FoodForm.fresh, 5, 1),
-    (("salca",), "Salça", Unit.g, StorageType.fridge, FoodForm.fresh, 30, 100),
-    (("sogan",), "Soğan", Unit.adet, StorageType.pantry, FoodForm.shelf_stable, 30, 1),
-    (("sarimsak",), "Sarımsak", Unit.adet, StorageType.pantry, FoodForm.shelf_stable, 30, 1),
-    (("tereyagi",), "Tereyağı", Unit.g, StorageType.fridge, FoodForm.fresh, 60, 250),
-    (("yogurt",), "Yoğurt", Unit.g, StorageType.fridge, FoodForm.fresh, 10, 500),
-    (("kasar",), "Kaşar", Unit.g, StorageType.fridge, FoodForm.fresh, 21, 200),
-    (("makarna",), "Makarna", Unit.g, StorageType.pantry, FoodForm.shelf_stable, 365, 500),
-    (("pirinc",), "Pirinç", Unit.kg, StorageType.pantry, FoodForm.shelf_stable, 365, 1),
-    (("yag",), "Yağ", Unit.L, StorageType.pantry, FoodForm.shelf_stable, 365, 1),
-    (("tuz",), "Tuz", Unit.g, StorageType.pantry, FoodForm.shelf_stable, 1825, 100),
-    (("biber",), "Biber", Unit.adet, StorageType.fridge, FoodForm.fresh, 7, 1),
+# Tablodaki +4 °C buzdolabı süreleri ve buzluk (-18 °C) karşılıkları (gün cinsinden)
+# Format: (anahtarlar, ad, birim, varsayılan_saklama, varsayılan_form, buzdolabı_gün, buzluk_gün, varsayılan_miktar)
+_FOODS: list[tuple[tuple[str, ...], str, Unit, StorageType, FoodForm, int, int, float]] = [
+    (("kiyma",), "Kıyma", Unit.g, StorageType.fridge, FoodForm.fresh, 2, 120, 400),
+    (("kusbasi", "parca et", "et"), "Kuşbaşı Et", Unit.g, StorageType.fridge, FoodForm.fresh, 5, 270, 500),
+    (("tavuk", "hindi"), "Tavuk Göğsü", Unit.g, StorageType.fridge, FoodForm.fresh, 2, 300, 500),
+    (("balik", "somon", "hamsi", "levrek", "cipura"), "Balık", Unit.g, StorageType.fridge, FoodForm.fresh, 2, 120, 400),
+    (("sut",), "Süt", Unit.L, StorageType.fridge, FoodForm.fresh, 3, 0, 1),
+    (("beyaz peynir",), "Beyaz Peynir", Unit.g, StorageType.fridge, FoodForm.fresh, 14, 0, 250),
+    (("kasar", "kasar peyniri"), "Kaşar Peyniri", Unit.g, StorageType.fridge, FoodForm.fresh, 28, 180, 200),
+    (("yogurt",), "Yoğurt", Unit.g, StorageType.fridge, FoodForm.fresh, 14, 0, 500),
+    (("ispanak", "maydanoz", "roka", "dereotu", "yesillik"), "Ispanak / Yeşillik", Unit.g, StorageType.fridge, FoodForm.fresh, 5, 365, 250),
+    (("domates",), "Domates", Unit.kg, StorageType.fridge, FoodForm.fresh, 7, 0, 1),
+    (("salatalik",), "Salatalık", Unit.adet, StorageType.fridge, FoodForm.fresh, 7, 0, 4),
+    (("cilek", "orman meyvesi", "ahududu", "bogurtlen"), "Çilek", Unit.g, StorageType.fridge, FoodForm.fresh, 3, 300, 250),
+    (("elma", "armut"), "Elma", Unit.kg, StorageType.fridge, FoodForm.fresh, 28, 300, 1),
+    (("yumurta",), "Yumurta", Unit.adet, StorageType.fridge, FoodForm.fresh, 21, 0, 10),
+    (("biber",), "Biber", Unit.adet, StorageType.fridge, FoodForm.fresh, 7, 180, 3),
+    (("sogan",), "Soğan", Unit.adet, StorageType.pantry, FoodForm.shelf_stable, 21, 0, 2),
+    (("makarna",), "Makarna", Unit.g, StorageType.pantry, FoodForm.shelf_stable, 365, 0, 500),
 ]
 
 _UNIT_ALIASES = {
@@ -89,6 +90,16 @@ def _unit_from_text(text: str) -> Unit | None:
     return None
 
 
+def _resolve_shelf_life(name: str, storage: StorageType, form: FoodForm, llm_days: int) -> int:
+    key = normalize_name(name)
+    for needles, _, _, _, _, fridge_days, freezer_days, _ in _FOODS:
+        if any(needle in key for needle in needles):
+            if storage == StorageType.freezer or form == FoodForm.frozen:
+                return freezer_days if freezer_days > 0 else 90
+            return fridge_days
+    return max(llm_days, 0)
+
+
 def mock_parse(text: str, source: ParseSource) -> ParseOut:
     items: list[ParsedFoodItem] = []
     rejected: list[RejectedItem] = []
@@ -105,21 +116,21 @@ def mock_parse(text: str, source: ParseSource) -> ParseOut:
         if matched is None:
             rejected.append(RejectedItem(raw_name=cleaned, reason="Tanınmayan satır"))
             continue
-        _, name, default_unit, storage, form, days, default_qty = matched
+        _, name, default_unit, storage, form, fridge_days, freezer_days, default_qty = matched
         if name in seen:
             continue
         seen.add(name)
         number = re.search(r"(\d+(?:[.,]\d+)?)", key)
         quantity = float(number.group(1).replace(",", ".")) if number else default_qty
         unit = _unit_from_text(key) or default_unit
-        if "uht" in key:
-            form = FoodForm.uht
-            storage = StorageType.pantry
-            days = max(days, 90)
-        if any(word in key for word in ("donuk", "frozen")):
+
+        if any(word in key for word in ("donuk", "frozen", "buzluk")):
             form = FoodForm.frozen
             storage = StorageType.freezer
-            days = max(days, 90)
+            days = freezer_days if freezer_days > 0 else 90
+        else:
+            days = fridge_days
+
         items.append(
             ParsedFoodItem(
                 name=name,
@@ -128,6 +139,7 @@ def mock_parse(text: str, source: ParseSource) -> ParseOut:
                 storage_type=storage,
                 form=form,
                 estimated_shelf_life_days=days,
+                shelf_life_color=get_shelf_life_color(days),
             )
         )
     return ParseOut(source=source, transcript=text.strip(), items=items, rejected_items=rejected)
@@ -159,9 +171,11 @@ def _from_llm(payload: dict, text: str, source: ParseSource) -> ParseOut | None:
         except ValueError:
             form = FoodForm.fresh
         try:
-            days = int(raw.get("estimated_shelf_life_days") or 7)
+            llm_days = int(raw.get("estimated_shelf_life_days") or 7)
         except (TypeError, ValueError):
-            days = 7
+            llm_days = 7
+
+        final_days = _resolve_shelf_life(name, storage, form, llm_days)
         items.append(
             ParsedFoodItem(
                 name=name,
@@ -169,7 +183,8 @@ def _from_llm(payload: dict, text: str, source: ParseSource) -> ParseOut | None:
                 unit=_coerce_unit(str(raw.get("unit") or ""), Unit.adet),
                 storage_type=storage,
                 form=form,
-                estimated_shelf_life_days=max(days, 0),
+                estimated_shelf_life_days=final_days,
+                shelf_life_color=get_shelf_life_color(final_days),
             )
         )
     rejected: list[RejectedItem] = []
