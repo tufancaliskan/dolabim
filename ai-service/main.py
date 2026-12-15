@@ -2,7 +2,18 @@
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
-from schemas import ParseIn, ParseOut, ReviseIn, ReviseOut, SuggestIn, SuggestOut, TextOut
+from schemas import (
+    ParseIn,
+    ParseOut,
+    RecipeChatIn,
+    RecipeChatOut,
+    ReviseIn,
+    ReviseOut,
+    SuggestIn,
+    SuggestOut,
+    TextOut,
+)
+from services.chef_chat import ask_recipe_chef
 from services.llm import ocr_image, transcribe_audio
 from services.parse_items import parse_items
 from services.recipe_engine import revise, suggest
@@ -59,4 +70,9 @@ def suggest_endpoint(body: SuggestIn) -> SuggestOut:
 def revise_endpoint(body: ReviseIn) -> ReviseOut:
     if body.diet in ("", "none"):
         raise HTTPException(status_code=400, detail="Bir beslenme hedefi seçin")
-    return revise(body.diet, body.recipe)
+    return revise(body)
+
+
+@app.post("/ai/recipes/chat", response_model=RecipeChatOut)
+def chat_endpoint(body: RecipeChatIn) -> RecipeChatOut:
+    return ask_recipe_chef(body)

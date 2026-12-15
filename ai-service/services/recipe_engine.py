@@ -84,6 +84,31 @@ def _finalize_draft(draft: RecipeDraft, allergies: list[str], diet: str) -> Reci
     )
 
 
+def _parse_ingredients(raw_ings: object) -> list[IngredientIn]:
+    if not isinstance(raw_ings, list):
+        return []
+    ingredients: list[IngredientIn] = []
+    for item in raw_ings:
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        try:
+            qty = float(item.get("quantity") or 1)
+        except (TypeError, ValueError):
+            qty = 1.0
+        if qty <= 0:
+            qty = 1.0
+        note_val = item.get("notes")
+        ingredients.append(
+            IngredientIn(
+                name=str(item["name"]).strip(),
+                quantity=qty,
+                unit=_coerce_unit(str(item.get("unit") or "")),
+                notes=str(note_val).strip() if note_val else None,
+            )
+        )
+    return ingredients
+
+
 def mock_suggest(payload: SuggestIn) -> SuggestOut:
     prioritized = [*payload.urgent_items, *payload.expiring_soon_items, *payload.pantry_items]
     safe_pool = filter_safe_items(prioritized, payload.allergies)
@@ -94,7 +119,11 @@ def mock_suggest(payload: SuggestIn) -> SuggestOut:
     minutes = min(payload.max_minutes, 15 if "kahvalt" in cat.lower() or "aperatif" in cat.lower() else 25)
 
     ingredients = [
-        IngredientIn(name=main_item, quantity=200 if "kıyma" in main_item.lower() else 2, unit=Unit.g if "kıyma" in main_item.lower() else Unit.adet),
+        IngredientIn(
+            name=main_item,
+            quantity=200 if "kıyma" in main_item.lower() else 2,
+            unit=Unit.g if "kıyma" in main_item.lower() else Unit.adet,
+        ),
         IngredientIn(name=second_item, quantity=1, unit=Unit.adet),
         IngredientIn(name="Zeytinyağı", quantity=15, unit=Unit.ml),
         IngredientIn(name="Tuz", quantity=3, unit=Unit.g),
@@ -163,27 +192,7 @@ def suggest_recipes(payload: SuggestIn) -> SuggestOut:
     for raw in data["recipes"]:
         if not isinstance(raw, dict):
             continue
-        raw_ings = raw.get("ingredients") if isinstance(raw.get("ingredients"), list) else []
-        ingredients: list[IngredientIn] = []
-        for item in raw_ings:
-            if not isinstance(item, dict) or not item.get("name"):
-                continue
-            try:
-                qty = float(item.get("quantity") or 1)
-            except (TypeError, ValueError):
-                qty = 1.0
-            if qty <= 0:
-                qty = 1.0
-            note_val = item.get("notes")
-            ingredients.append(
-                IngredientIn(
-                    name=str(item["name"]).strip(),
-                    quantity=qty,
-                    unit=_coerce_unit(str(item.get("unit") or "")),
-                    notes=str(note_val).strip() if note_val else None,
-                )
-            )
-
+        ingredients = _parse_ingredients(raw.get("ingredients"))
         if not ingredients:
             continue
 
@@ -221,7 +230,12 @@ def suggest_recipes(payload: SuggestIn) -> SuggestOut:
 def mock_revise(payload: ReviseIn) -> ReviseOut:
     safe_ingredients = [
         ing for ing in payload.recipe.ingredients if filter_safe_items([ing.name], payload.allergies)
-    ] or list(payload.recipe.ingredients)
+    ]
+    if not safe_ingredients:
+        safe_ingredients = [
+            IngredientIn(name="Zeytinyağı", quantity=15, unit=Unit.ml),
+            IngredientIn(name="Domates", quantity=2, unit=Unit.adet),
+        ]
 
     updated = payload.recipe.model_copy(
         update={
@@ -250,46 +264,38 @@ def revise_recipe(payload: ReviseIn) -> ReviseOut:
     if not data or not isinstance(data, dict):
         return mock_revise(payload)
 
-    raw_ings = data.get("ingredients") if isinstance(data.get("ingredients"), list) else []
-    ingredients: list[IngredientIn] = []
-    for item in raw_ings:
-        if not isinstance(item, dict) or not item.get("name"):
-            continue
-        try:
-            qty = float(item.get("quantity") or 1)
-        except (TypeError, ValueError):
-            qty = 1.0
-        if qty <= 0:
-            qty = 1.0
-        note_val = item.get("notes")
-        ingredients.append(
-            IngredientIn(
-                name=str(item["name"]).strip(),
-                quantity=qty,
-                unit=_coerce_unit(str(item.get("unit") or "")),
-                notes=str(note_val).strip() if note_val else None,
-            )
-        )
-
+    source = data.get("recipe") if isinstance(data.get("recipe"), dict) else data
+    ingredients = _parse_ingredients(source.get("ingredients"))
     if not ingredients:
         return mock_revise(payload)
 
-    cat_val = str(data.get("category") or payload.recipe.category).strip()
-    title_val = str(data.get("title") or payload.recipe.title).strip()
+    try:
+        prep = int(source.get("prep_minutes") or payload.recipe.prep_minutes)
+    except (TypeError, ValueError):
+        prep = payload.recipe.prep_minutes
+    prep = max(5, min(prep, 240))
+
+    cat_val = str(source.get("category") or payload.recipe.category).strip()
+    title_val = str(source.get("title") or payload.recipe.title).strip()
     draft = RecipeDraft(
         title=title_val,
-        description=str(data.get("description") or payload.recipe.description).strip(),
+        description=str(source.get("description") or payload.recipe.description).strip(),
         instructions=_format_steps(
-            str(data.get("instructions") or payload.recipe.instructions),
+            str(source.get("instructions") or payload.recipe.instructions),
             ["Malzemeleri hazırlayın.", "Pişirin.", "Servis edin, afiyet olsun."],
         ),
         category=cat_val,
-        prep_minutes=int(data.get("prep_minutes") or payload.recipe.prep_minutes),
-        diet_tags=[str(t) for t in (data.get("diet_tags") or []) if t],
+        prep_minutes=prep,
+        diet_tags=[str(t) for t in (source.get("diet_tags") or []) if t],
         ingredients=ingredients,
         allergen_check=AllergenCheckOut(),
         image_url=_resolve_image_url(title_val, cat_val, ingredients),
     )
     finalized = _finalize_draft(draft, payload.allergies, payload.diet)
-    notes = str(data.get("notes") or "Tarif kurallara göre güncellendi.").strip()
+    notes_raw = data.get("notes") or source.get("notes") or "Tarif kurallara göre güncellendi."
+    notes = str(notes_raw).strip()
     return ReviseOut(recipe=finalized, notes=notes, allergen_check=finalized.allergen_check)
+
+
+suggest = suggest_recipes
+revise = revise_recipe

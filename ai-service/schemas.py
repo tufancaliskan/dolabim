@@ -132,3 +132,8 @@ class RecipeChatIn(BaseModel):
 class RecipeChatOut(BaseModel):
     answer: str
     allergen_warning: str | None = None
+
+
+class TextOut(BaseModel):
+    text: str
+    source: str | None = None

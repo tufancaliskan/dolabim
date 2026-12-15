@@ -92,3 +92,7 @@ def verify_recipe_allergens(recipe: RecipeDraft, allergies: list[str]) -> Allerg
         checked_allergies=allergies,
         blocked_terms=blocked,
     )
+def has_term(haystack: str | None, needle: str | None) -> bool:
+    if not haystack or not needle:
+        return False
+    return contains_term(haystack, needle)
