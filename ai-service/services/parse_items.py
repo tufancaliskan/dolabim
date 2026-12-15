@@ -27,22 +27,43 @@ _NON_FOOD = (
 # Format: (anahtarlar, ad, birim, varsayılan_saklama, varsayılan_form, buzdolabı_gün, buzluk_gün, varsayılan_miktar)
 _FOODS: list[tuple[tuple[str, ...], str, Unit, StorageType, FoodForm, int, int, float]] = [
     (("kiyma",), "Kıyma", Unit.g, StorageType.fridge, FoodForm.fresh, 2, 120, 400),
-    (("kusbasi", "parca et", "et"), "Kuşbaşı Et", Unit.g, StorageType.fridge, FoodForm.fresh, 5, 270, 500),
+    (("kusbasi", "parca et", "dana et", "kuzu et", "kirmizi et"), "Kuşbaşı Et", Unit.g, StorageType.fridge, FoodForm.fresh, 5, 270, 500),
     (("tavuk", "hindi"), "Tavuk Göğsü", Unit.g, StorageType.fridge, FoodForm.fresh, 2, 300, 500),
     (("balik", "somon", "hamsi", "levrek", "cipura"), "Balık", Unit.g, StorageType.fridge, FoodForm.fresh, 2, 120, 400),
+    (("sosis",), "Sosis", Unit.g, StorageType.fridge, FoodForm.fresh, 5, 60, 500),
+    (("sucuk",), "Sucuk", Unit.g, StorageType.fridge, FoodForm.fresh, 14, 90, 250),
+    (("salam", "jambon"), "Salam", Unit.g, StorageType.fridge, FoodForm.fresh, 7, 60, 200),
     (("sut",), "Süt", Unit.L, StorageType.fridge, FoodForm.fresh, 3, 0, 1),
-    (("beyaz peynir",), "Beyaz Peynir", Unit.g, StorageType.fridge, FoodForm.fresh, 14, 0, 250),
+    (("kaymak",), "Kaymak", Unit.g, StorageType.fridge, FoodForm.fresh, 5, 0, 200),
+    (("labne",), "Labne Peyniri", Unit.g, StorageType.fridge, FoodForm.fresh, 21, 0, 300),
+    (("beyaz peynir", "peynir"), "Beyaz Peynir", Unit.g, StorageType.fridge, FoodForm.fresh, 14, 0, 250),
     (("kasar", "kasar peyniri"), "Kaşar Peyniri", Unit.g, StorageType.fridge, FoodForm.fresh, 28, 180, 200),
-    (("yogurt",), "Yoğurt", Unit.g, StorageType.fridge, FoodForm.fresh, 14, 0, 500),
-    (("ispanak", "maydanoz", "roka", "dereotu", "yesillik"), "Ispanak / Yeşillik", Unit.g, StorageType.fridge, FoodForm.fresh, 5, 365, 250),
+    (("tereyagi",), "Tereyağı", Unit.g, StorageType.fridge, FoodForm.fresh, 30, 180, 250),
+    (("yogurt", "mey.yog", "meyveli yogurt"), "Yoğurt", Unit.g, StorageType.fridge, FoodForm.fresh, 14, 0, 500),
+    (("ispanak", "maydanoz", "roka", "dereotu", "yesillik", "marul"), "Ispanak / Yeşillik", Unit.g, StorageType.fridge, FoodForm.fresh, 5, 365, 250),
+    (("karnabahar", "brokoli"), "Karnabahar", Unit.adet, StorageType.fridge, FoodForm.fresh, 7, 240, 1),
     (("domates",), "Domates", Unit.kg, StorageType.fridge, FoodForm.fresh, 7, 0, 1),
     (("salatalik",), "Salatalık", Unit.adet, StorageType.fridge, FoodForm.fresh, 7, 0, 4),
+    (("biber",), "Biber", Unit.adet, StorageType.fridge, FoodForm.fresh, 7, 180, 3),
+    (("patates",), "Patates", Unit.kg, StorageType.pantry, FoodForm.shelf_stable, 30, 0, 1),
+    (("havuc",), "Havuç", Unit.kg, StorageType.fridge, FoodForm.fresh, 21, 240, 1),
+    (("sogan",), "Soğan", Unit.adet, StorageType.pantry, FoodForm.shelf_stable, 21, 0, 2),
     (("cilek", "orman meyvesi", "ahududu", "bogurtlen"), "Çilek", Unit.g, StorageType.fridge, FoodForm.fresh, 3, 300, 250),
     (("elma", "armut"), "Elma", Unit.kg, StorageType.fridge, FoodForm.fresh, 28, 300, 1),
+    (("portakal", "mandalina", "greyfurt"), "Portakal", Unit.kg, StorageType.fridge, FoodForm.fresh, 21, 0, 1),
+    (("muz",), "Muz", Unit.adet, StorageType.pantry, FoodForm.fresh, 5, 90, 4),
+    (("limon",), "Limon", Unit.adet, StorageType.fridge, FoodForm.fresh, 21, 0, 4),
     (("yumurta",), "Yumurta", Unit.adet, StorageType.fridge, FoodForm.fresh, 21, 0, 10),
-    (("biber",), "Biber", Unit.adet, StorageType.fridge, FoodForm.fresh, 7, 180, 3),
-    (("sogan",), "Soğan", Unit.adet, StorageType.pantry, FoodForm.shelf_stable, 21, 0, 2),
+    (("ekmek", "tost ekmegi", "lavas"), "Ekmek", Unit.adet, StorageType.pantry, FoodForm.fresh, 4, 90, 1),
+    (("kruvasan", "waffle", "kek", "pogaca"), "Unlu Mamul", Unit.g, StorageType.pantry, FoodForm.shelf_stable, 15, 60, 100),
     (("makarna",), "Makarna", Unit.g, StorageType.pantry, FoodForm.shelf_stable, 365, 0, 500),
+    (("pirinc",), "Pirinç", Unit.kg, StorageType.pantry, FoodForm.shelf_stable, 365, 0, 1),
+    (("bulgur",), "Bulgur", Unit.kg, StorageType.pantry, FoodForm.shelf_stable, 365, 0, 1),
+    (("mercimek", "nohut", "fasulye"), "Bakliyat", Unit.kg, StorageType.pantry, FoodForm.shelf_stable, 365, 0, 1),
+    (("zeytinyagi", "aycicek yagi", "sivi yag"), "Zeytinyağı", Unit.L, StorageType.pantry, FoodForm.shelf_stable, 365, 0, 1),
+    (("salca",), "Salça", Unit.g, StorageType.fridge, FoodForm.shelf_stable, 30, 0, 400),
+    (("tursu",), "Turşu", Unit.adet, StorageType.fridge, FoodForm.shelf_stable, 60, 0, 1),
+    (("meyve suyu", "maden suyu", "kizilay", "icecek", "ayran"), "İçecek", Unit.adet, StorageType.fridge, FoodForm.uht, 30, 0, 1),
 ]
 
 _UNIT_ALIASES = {
@@ -69,6 +90,12 @@ def normalize_name(name: str) -> str:
     return " ".join(text.split())
 
 
+def _matches_needle(key: str, needle: str) -> bool:
+    if len(needle) <= 3:
+        return bool(re.search(rf"\b{re.escape(needle)}\b", key))
+    return needle in key
+
+
 def _coerce_unit(value: str | None, fallback: Unit) -> Unit:
     if not value:
         return fallback
@@ -93,7 +120,7 @@ def _unit_from_text(text: str) -> Unit | None:
 def _resolve_shelf_life(name: str, storage: StorageType, form: FoodForm, llm_days: int) -> int:
     key = normalize_name(name)
     for needles, _, _, _, _, fridge_days, freezer_days, _ in _FOODS:
-        if any(needle in key for needle in needles):
+        if any(_matches_needle(key, needle) for needle in needles):
             if storage == StorageType.freezer or form == FoodForm.frozen:
                 return freezer_days if freezer_days > 0 else 90
             return fridge_days
@@ -112,7 +139,7 @@ def mock_parse(text: str, source: ParseSource) -> ParseOut:
         if any(word in key for word in _NON_FOOD):
             rejected.append(RejectedItem(raw_name=cleaned, reason="Gıda dışı ürün"))
             continue
-        matched = next((food for food in _FOODS if any(needle in key for needle in food[0])), None)
+        matched = next((food for food in _FOODS if any(_matches_needle(key, needle) for needle in food[0])), None)
         if matched is None:
             rejected.append(RejectedItem(raw_name=cleaned, reason="Tanınmayan satır"))
             continue

@@ -28,6 +28,17 @@ load_dotenv(_AI_ROOT / ".env", override=True)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
 
+_AUDIO_MIME_BY_EXT = {
+    ".m4a": "audio/mp4",
+    ".mp4": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".webm": "audio/webm",
+    ".aac": "audio/aac",
+}
+
 
 def _openai_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {OPENAI_API_KEY}"}
@@ -37,6 +48,14 @@ def _gemini_client():
     if not GEMINI_API_KEY or genai is None:
         return None
     return genai.Client(api_key=GEMINI_API_KEY)
+
+
+def _resolve_audio_mime(filename: str, content_type: str) -> str:
+    clean_ct = (content_type or "").split(";")[0].strip().lower()
+    if clean_ct.startswith("audio/"):
+        return clean_ct
+    ext = Path(filename or "").suffix.lower()
+    return _AUDIO_MIME_BY_EXT.get(ext, "audio/mp4")
 
 
 def complete_json(system: str, user: str) -> dict | None:
@@ -86,29 +105,56 @@ def complete_json(system: str, user: str) -> dict | None:
 
 
 def transcribe_audio(filename: str, content: bytes, content_type: str) -> str | None:
-    if not OPENAI_API_KEY:
-        return None
-    try:
-        with httpx.Client(timeout=_TIMEOUT) as client_http:
-            response = client_http.post(
-                f"{OPENAI_BASE_URL}/audio/transcriptions",
-                headers=_openai_headers(),
-                data={"model": WHISPER_MODEL, "language": "tr"},
-                files={"file": (filename or "voice.m4a", content, content_type or "audio/m4a")},
+    """Ses kaydındaki Türkçe konuşmayı (malzeme listesini) metne çevirir."""
+    mime = _resolve_audio_mime(filename, content_type)
+
+    if OPENAI_API_KEY:
+        try:
+            with httpx.Client(timeout=_TIMEOUT) as client_http:
+                response = client_http.post(
+                    f"{OPENAI_BASE_URL}/audio/transcriptions",
+                    headers=_openai_headers(),
+                    data={"model": WHISPER_MODEL, "language": "tr"},
+                    files={"file": (filename or "voice.m4a", content, mime)},
+                )
+                response.raise_for_status()
+                transcript = str(response.json().get("text") or "").strip()
+                if transcript:
+                    return transcript
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.warning("Whisper çağrısı başarısız: %s", exc)
+
+    client = _gemini_client()
+    if client is not None and genai_types is not None:
+        try:
+            response = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=[
+                    genai_types.Part.from_bytes(data=content, mime_type=mime),
+                    (
+                        "Bu ses kaydındaki Türkçe konuşmayı birebir metne dök. "
+                        "Sadece söylenen metni yaz, yorum veya açıklama ekleme."
+                    ),
+                ],
+                config=genai_types.GenerateContentConfig(temperature=0.0),
             )
-            response.raise_for_status()
-            return str(response.json().get("text") or "")
-    except (httpx.HTTPError, ValueError) as exc:
-        logger.warning("Whisper çağrısı başarısız: %s", exc)
-        return None
+            transcript = (response.text or "").strip()
+            if transcript:
+                return transcript
+        except Exception as exc:  # pragma: no cover
+            logger.warning("Gemini ses çözümleme çağrısı başarısız: %s", exc)
+
+    return None
 
 
 def ocr_image(content: bytes, content_type: str) -> str | None:
     """Fiş veya mutfak görselindeki ham satırları/yiyecekleri metin olarak çıkarır."""
-    mime = content_type if content_type.startswith("image/") else "image/jpeg"
+    mime = content_type.split(";")[0].strip().lower() if content_type else ""
+    if not mime.startswith("image/"):
+        mime = "image/jpeg"
     prompt_text = (
-        "Bu görseldeki ürün satırlarını veya görünen yiyecekleri sade metin olarak listele. "
-        "Yorum ekleme, madde işareti kullanma."
+        "Bu görseldeki ürün satırlarını veya görünen yiyecekleri (miktar/birim varsa birlikte) "
+        "sade metin olarak satır satır yaz. Yorum ekleme, madde işareti kullanma."
     )
 
     client = _gemini_client()
