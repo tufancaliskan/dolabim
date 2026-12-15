@@ -5,10 +5,11 @@ import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { FridgeIntroAnimation } from "@/components/FridgeIntroAnimation";
 import { LoginScreen } from "@/components/LoginScreen";
 import { AuthProvider, useAuth } from "@/lib/auth";
 
@@ -40,18 +41,30 @@ export default function RootLayout() {
 
 function RootGate() {
   const { ready, user } = useAuth();
+  const [introDone, setIntroDone] = useState(false);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
   if (!ready) return null;
+
+  // Uygulama ilk açıldığında önce çift kapılı buzdolabı animasyonu oynar
+  if (!introDone) {
+    return (
+      <>
+        <StatusBar style="light" />
+        <FridgeIntroAnimation onFinish={() => setIntroDone(true)} />
+      </>
+    );
+  }
+
   if (!user) return <LoginScreen />;
 
   return (
     <>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#09090b" } }}>
+      <StatusBar style="dark" />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#FFFDF7" } }}>
         <Stack.Screen name="(tabs)" />
       </Stack>
     </>
